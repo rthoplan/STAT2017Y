@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Grammar of Graphics Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for smooth transitions and specific chart elements */
+        .fade-enter {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        .fade-enter-active {
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 300ms, transform 300ms;
+        }
+        
+        .chart-element {
+            transition: all 0.5s ease-in-out;
+        }
+        
+        .data-table th, .data-table td {
+            border: 1px solid #e2e8f0;
+            padding: 8px;
+            text-align: left;
+        }
+        
+        /* Step specific visibility */
+        .step-hidden { display: none; }
+        
+        /* Themed elements */
+        .theme-clean text { font-family: 'Inter', sans-serif; }
+        .theme-clean .axis-line { stroke: #333; stroke-width: 1.5; }
+        .theme-clean .grid-line { stroke: #f0f0f0; stroke-width: 1; stroke-dasharray: none; }
+        .theme-clean .axis-label { font-size: 12px; fill: #666; }
+        .theme-clean .chart-title { font-size: 16px; font-weight: bold; fill: #111; }
+        
+        .theme-default .axis-line { stroke: #999; stroke-width: 1; }
+        .theme-default .grid-line { stroke: #ddd; stroke-width: 1; stroke-dasharray: 4; }
+        
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gray-50 text-gray-800 font-[Inter] h-screen flex flex-col overflow-hidden">
+
+    <header class="bg-indigo-600 text-white p-4 shadow-md flex justify-between items-center shrink-0">
+        <div>
+            <h1 class="text-2xl font-bold">The Grammar of Graphics</h1>
+            <div class="text-sm opacity-80">Building a chart step-by-step</div>
+        </div>
+        <select id="context-selector" class="bg-white/20 border border-white/40 text-white rounded px-3 py-1.5 text-sm font-semibold outline-none focus:bg-white focus:text-indigo-700 transition-colors cursor-pointer">
+            <option value="students" class="text-gray-800">Context: Student Progress (Lines)</option>
+            <option value="sales" class="text-gray-800">Context: Store Revenue (Bars)</option>
+            <option value="health" class="text-gray-800">Context: Health Stats (Bubbles)</option>
+        </select>
+    </header>
+
+    <main class="flex-1 flex overflow-hidden">
+        <!-- Sidebar for Steps -->
+        <aside class="w-1/3 max-w-md bg-white border-r shadow-lg flex flex-col overflow-y-auto">
+            <div class="p-6 pb-2">
+                <h2 class="text-xl font-semibold mb-4 text-indigo-700">The Recipe</h2>
+                <p class="text-sm text-gray-600 mb-6">Explore how a chart is constructed by layering components.</p>
+                
+                <div id="steps-container" class="space-y-3 relative">
+                    <!-- Progress Line -->
+                    <div class="absolute left-[19px] top-6 bottom-6 w-0.5 bg-gray-200 -z-10"></div>
+                    
+                    <!-- Steps will be injected here via JS -->
+                </div>
+            </div>
+            
+            <div class="mt-auto p-6 bg-gray-50 border-t">
+                <div class="flex justify-between">
+                    <button id="btn-prev" class="px-4 py-2 rounded border border-gray-300 bg-white hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm font-medium text-gray-700 shadow-sm" disabled>
+                        &larr; Previous
+                    </button>
+                    <button id="btn-next" class="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm font-medium shadow-sm">
+                        Next Step &rarr;
+                    </button>
+                </div>
+                <button id="btn-reset" class="w-full mt-3 px-4 py-2 rounded text-indigo-600 hover:bg-indigo-50 text-sm font-medium transition-colors">
+                    Reset to Start
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area for Visualization -->
+        <section class="flex-1 p-8 flex flex-col items-center justify-center bg-gray-100 relative">
+            
+            <!-- Description Overlay -->
+            <div id="explanation-box" class="absolute top-8 left-8 right-8 bg-white/90 backdrop-blur p-4 rounded-lg shadow-md border-l-4 border-indigo-500 z-10 transition-opacity duration-300">
+                <h3 id="current-step-title" class="text-lg font-bold text-gray-800 mb-1">Step Name</h3>
+                <p id="current-step-desc" class="text-gray-600">Explanation goes here.</p>
+            </div>
+
+            <!-- Visualization Container -->
+            <div id="viz-container" class="w-full max-w-3xl h-full max-h-[600px] mt-24 bg-white rounded-xl shadow-xl overflow-hidden relative flex items-center justify-center p-6">
+                
+                <!-- SVG Canvas for the Chart -->
+                <svg id="chart-svg" class="w-full h-full theme-default" viewBox="0 0 800 500">
+                    <!-- Chart layers will be built here -->
+                </svg>
+
+                <!-- Data Table Overlay (for Step 1) -->
+                <div id="data-table-container" class="absolute inset-0 bg-white flex items-center justify-center p-8 transition-opacity duration-500 opacity-0 pointer-events-none">
+                    <div class="overflow-x-auto shadow-sm border rounded-lg w-full max-w-2xl">
+                        <table class="w-full text-sm text-left data-table">
+                            <thead class="bg-gray-100 text-gray-700 uppercase font-semibold">
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Week</th>
+                                    <th>Score</th>
+                                    <th>Group</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>A</td><td>1</td><td>63</td><td><span class="inline-block w-3 h-3 rounded-full bg-blue-500 mr-2"></span>tutorial</td></tr>
+                                <tr class="bg-gray-50"><td>A</td><td>2</td><td>71</td><td><span class="inline-block w-3 h-3 rounded-full bg-blue-500 mr-2"></span>tutorial</td></tr>
+                                <tr><td>B</td><td>1</td><td>58</td><td><span class="inline-block w-3 h-3 rounded-full bg-orange-500 mr-2"></span>online</td></tr>
+                                <tr class="bg-gray-50"><td>B</td><td>2</td><td>65</td><td><span class="inline-block w-3 h-3 rounded-full bg-orange-500 mr-2"></span>online</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const ctxConfig = {
+            students: {
+                id: 'students',
+                rawData: [
+                    { student: 'A', week: 1, score: 63, group: 'tutorial' },
+                    { student: 'A', week: 2, score: 71, group: 'tutorial' },
+                    { student: 'B', week: 1, score: 58, group: 'online' },
+                    { student: 'B', week: 2, score: 65, group: 'online' }
+                ],
+                colors: { tutorial: '#3b82f6', online: '#f97316', default: '#cbd5e1' },
+                scales: { yMin: 0, yMax: 100, xType: 'categorical', xVals: [1, 2], xLabels: ['Week 1', 'Week 2'] },
+                aes: { x: 'Week', y: 'Score', color: 'Group', size: null },
+                facetKey: 'group',
+                facetValues: ['tutorial', 'online'],
+                chartTitle: 'Student Score Progress: Week 1 to Week 2',
+                descriptions: {
+                    data: 'We start with our raw dataset showing student test scores over two weeks, identifying whether they belong to the tutorial or online group.',
+                    aes: 'We decide how variables map to visual properties. We map <strong>Week</strong> to the X-axis, <strong>Score</strong> to the Y-axis, and <strong>Group</strong> to Color.',
+                    geom: 'We choose the shape that represents the data. First we use points for a scatterplot, then we add lines to show the trend over time.',
+                    scale: 'We set the Y-axis (Score) to represent a 0-100 scale, and assign colors: Blue for Tutorial, Orange for Online.',
+                    facet: 'We split (facet) the chart into separate panels for Tutorial and Online students.',
+                    theme: 'Finally, we add clear titles, simplify gridlines, and apply nice typography.'
+                }
+            },
+            sales: {
+                id: 'sales',
+                rawData: [
+                    { store: 'Downtown', quarter: 'Q1', revenue: 45, type: 'Retail' },
+                    { store: 'Downtown', quarter: 'Q2', revenue: 60, type: 'Retail' },
+                    { store: 'Web', quarter: 'Q1', revenue: 75, type: 'Online' },
+                    { store: 'Web', quarter: 'Q2', revenue: 95, type: 'Online' }
+                ],
+                colors: { Retail: '#8b5cf6', Online: '#14b8a6', default: '#cbd5e1' },
+                scales: { yMin: 0, yMax: 100, xType: 'categorical', xVals: ['Q1', 'Q2'], xLabels: ['Q1', 'Q2'] },
+                aes: { x: 'Quarter', y: 'Revenue (k)', color: 'Type', size: null },
+                facetKey: 'type',
+                facetValues: ['Retail', 'Online'],
+                chartTitle: 'Q1 vs Q2 Revenue by Store Type (in thousands)',
+                descriptions: {
+                    data: 'We start with our dataset showing quarterly revenue (in thousands) for different store types.',
+                    aes: 'We map variables to visual properties. <strong>Quarter</strong> to the X-axis, <strong>Revenue</strong> to the Y-axis, and <strong>Type</strong> to Fill Color.',
+                    geom: 'We choose rectangles (Bars) to represent revenue amounts, allowing easy volume comparison.',
+                    scale: 'We set the Y-axis to run from 0 to 100k, and assign specific colors: Purple for Retail, Teal for Online.',
+                    facet: 'We split the chart into Retail and Online panels to clearly see the performance of each channel.',
+                    theme: 'We finalize the design by adding a title, adjusting labels, and applying a clean visual style.'
+                }
+            },
+            health: {
+                id: 'health',
+                rawData: [
+                    { patient: 'P1', age: 30, bp: 115, bmi: 22, risk: 'Low' },
+                    { patient: 'P2', age: 40, bp: 120, bmi: 24, risk: 'Low' },
+                    { patient: 'P3', age: 50, bp: 140, bmi: 29, risk: 'High' },
+                    { patient: 'P4', age: 60, bp: 155, bmi: 32, risk: 'High' }
+                ],
+                colors: { Low: '#22c55e', High: '#ef4444', default: '#cbd5e1' },
+                scales: { yMin: 80, yMax: 180, xType: 'continuous', xMin: 20, xMax: 70 },
+                aes: { x: 'Age', y: 'Blood Pressure', color: 'Risk', size: 'BMI' },
+                facetKey: 'risk',
+                facetValues: ['Low', 'High'],
+                chartTitle: 'Patient Blood Pressure vs. Age and BMI',
+                descriptions: {
+                    data: 'We look at patient health metrics, tracking Age, Blood Pressure, BMI, and Risk category.',
+                    aes: 'We map <strong>Age</strong> to the X-axis, <strong>BP</strong> to the Y-axis, <strong>Risk</strong> to Color, and importantly, <strong>BMI</strong> to Size (Radius).',
+                    geom: 'We use Circles (Bubbles) where the position shows Age/BP, and the area/radius reflects the BMI magnitude.',
+                    scale: 'We set the X-axis (20-70) and Y-axis (80-180). We scale BMI to pixel sizes, and color-code Risk (Green=Low, Red=High).',
+                    facet: 'We split the chart into Low Risk and High Risk panels to identify patterns specific to each group.',
+                    theme: 'Finally, we polish the chart, removing heavy gridlines and adding a comprehensive title.'
+                }
+            }
+        };
+
+        let currentCtx = ctxConfig.students;
+
+        function getSteps() {
+            return [
+                { id: 'data', title: '1. Data', shortDesc: 'The raw table of values.', fullDesc: currentCtx.descriptions.data, action: renderData },
+                { id: 'aes', title: '2. Aesthetic Mapping', shortDesc: 'Variables -> Visual features.', fullDesc: currentCtx.descriptions.aes, action: renderAesthetic },
+                { id: 'geom', title: '3. Geom (Geometry)', shortDesc: 'The visual marks (points, lines, bars).', fullDesc: currentCtx.descriptions.geom, action: renderGeom },
+                { id: 'scale', title: '4. Scale', shortDesc: 'Controlling axes and colors.', fullDesc: currentCtx.descriptions.scale, action: renderScale },
+                { id: 'facet', title: '5. Facet', shortDesc: 'Splitting into small multiples.', fullDesc: currentCtx.descriptions.facet, action: renderFacet },
+                { id: 'theme', title: '6. Theme', shortDesc: 'The final appearance.', fullDesc: currentCtx.descriptions.theme, action: renderTheme }
+            ];
+        }
+
+        let steps = getSteps();
+        let currentStepIndex = 0;
+
+        const stepsContainer = document.getElementById('steps-container');
+        const btnPrev = document.getElementById('btn-prev');
+        const btnNext = document.getElementById('btn-next');
+        const btnReset = document.getElementById('btn-reset');
+        const contextSelector = document.getElementById('context-selector');
+        const svg = document.getElementById('chart-svg');
+        const dataTableContainer = document.getElementById('data-table-container');
+        
+        const cfg = { w: 800, h: 500, pad: { top: 40, right: 40, bottom: 60, left: 60 } };
+
+        function init() {
+            buildStepsUI();
+            updateUI();
+            
+            btnNext.addEventListener('click', () => { if (currentStepIndex < steps.length - 1) { currentStepIndex++; updateUI(); } });
+            btnPrev.addEventListener('click', () => { if (currentStepIndex > 0) { currentStepIndex--; updateUI(); } });
+            btnReset.addEventListener('click', () => { currentStepIndex = 0; updateUI(); });
+            
+            stepsContainer.addEventListener('click', (e) => {
+                const stepEl = e.target.closest('.step-item');
+                if (stepEl) { currentStepIndex = parseInt(stepEl.dataset.index); updateUI(); }
+            });
+
+            if (contextSelector) {
+                contextSelector.addEventListener('change', (e) => {
+                    currentCtx = ctxConfig[e.target.value];
+                    steps = getSteps();
+                    currentStepIndex = 0;
+                    stepsContainer.innerHTML = '';
+                    buildStepsUI();
+                    updateUI();
+                });
+            }
+        }
+
+        function buildStepsUI() {
+            stepsContainer.innerHTML = '<div class="absolute left-[19px] top-6 bottom-6 w-0.5 bg-gray-200 -z-10"></div>';
+            steps.forEach((step, index) => {
+                const stepEl = document.createElement('div');
+                stepEl.className = `step-item relative flex items-start group cursor-pointer p-2 rounded transition-colors hover:bg-gray-50`;
+                stepEl.dataset.index = index;
+                stepEl.innerHTML = `
+                    <div class="step-indicator flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center border-2 bg-white z-10 transition-colors duration-300">${index + 1}</div>
+                    <div class="ml-4 pt-1">
+                        <h3 class="step-title font-semibold text-gray-700 transition-colors">${step.title}</h3>
+                        <p class="text-xs text-gray-500 mt-1">${step.shortDesc}</p>
+                    </div>`;
+                stepsContainer.appendChild(stepEl);
+            });
+        }
+
+        function updateUI() {
+            btnPrev.disabled = currentStepIndex === 0;
+            btnNext.disabled = currentStepIndex === steps.length - 1;
+            
+            if(currentStepIndex === steps.length - 1) {
+                btnNext.classList.add('opacity-50', 'cursor-not-allowed');
+                btnNext.innerHTML = 'Complete &#10003;';
+            } else {
+                btnNext.classList.remove('opacity-50', 'cursor-not-allowed');
+                btnNext.innerHTML = 'Next Step &rarr;';
+            }
+
+            const stepItems = document.querySelectorAll('.step-item');
+            stepItems.forEach((el, idx) => {
+                const indicator = el.querySelector('.step-indicator');
+                const title = el.querySelector('.step-title');
+                
+                if (idx < currentStepIndex) {
+                    indicator.className = 'step-indicator flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center border-2 border-indigo-600 bg-indigo-100 text-indigo-700 z-10 transition-colors duration-300';
+                    title.className = 'step-title font-semibold text-gray-600 transition-colors';
+                } else if (idx === currentStepIndex) {
+                    indicator.className = 'step-indicator flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center border-2 border-indigo-600 bg-indigo-600 text-white shadow-md z-10 transition-colors duration-300';
+                    title.className = 'step-title font-bold text-indigo-700 transition-colors';
+                } else {
+                    indicator.className = 'step-indicator flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center border-2 border-gray-300 bg-white text-gray-400 z-10 transition-colors duration-300';
+                    title.className = 'step-title font-medium text-gray-400 transition-colors';
+                }
+            });
+
+            const currentStep = steps[currentStepIndex];
+            document.getElementById('current-step-title').innerHTML = currentStep.title;
+            document.getElementById('current-step-desc').innerHTML = currentStep.fullDesc;
+            
+            const explBox = document.getElementById('explanation-box');
+            explBox.classList.remove('fade-enter-active');
+            void explBox.offsetWidth;
+            explBox.classList.add('fade-enter-active');
+
+            svg.className = 'w-full h-full theme-default';
+            currentStep.action();
+        }
+
+        function clearSVG() { svg.innerHTML = ''; }
+        function createLine(x1, y1, x2, y2, cls) {
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', x1); line.setAttribute('y1', y1); line.setAttribute('x2', x2); line.setAttribute('y2', y2); line.setAttribute('class', cls);
+            return line;
+        }
+        function createText(x, y, text, cls, anchor = 'middle') {
+            const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            txt.setAttribute('x', x); txt.setAttribute('y', y); txt.setAttribute('class', cls); txt.setAttribute('text-anchor', anchor); txt.textContent = text;
+            return txt;
+        }
+        function createCircle(cx, cy, r, fill, cls) {
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            circle.setAttribute('cx', cx); circle.setAttribute('cy', cy); circle.setAttribute('r', r); circle.setAttribute('fill', fill); circle.setAttribute('class', cls);
+            return circle;
+        }
+        function createPath(d, stroke, cls) {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', stroke); path.setAttribute('stroke-width', '3'); path.setAttribute('class', cls);
+            return path;
+        }
+
+        function getX(val, panelW) {
+            if (currentCtx.scales.xType === 'categorical') {
+                const idx = currentCtx.scales.xVals.indexOf(val);
+                return (idx + 1) * (panelW / (currentCtx.scales.xVals.length + 1));
+            } else {
+                return ((val - currentCtx.scales.xMin) / (currentCtx.scales.xMax - currentCtx.scales.xMin)) * panelW;
+            }
+        }
+        function getY(val, innerH) {
+            return innerH - ((val - currentCtx.scales.yMin) / (currentCtx.scales.yMax - currentCtx.scales.yMin)) * innerH;
+        }
+
+        function renderData() {
+            clearSVG();
+            dataTableContainer.classList.remove('opacity-0', 'pointer-events-none');
+            dataTableContainer.classList.add('opacity-100');
+            
+            const table = dataTableContainer.querySelector('.data-table');
+            const keys = Object.keys(currentCtx.rawData[0]);
+            
+            let thead = `<thead class="bg-gray-100 text-gray-700 uppercase font-semibold"><tr>`;
+            keys.forEach(k => thead += `<th>${k}</th>`);
+            thead += `</tr></thead>`;
+            
+            let tbody = `<tbody>`;
+            currentCtx.rawData.forEach((row, i) => {
+                tbody += `<tr class="${i%2!==0?'bg-gray-50':''}">`;
+                keys.forEach(k => {
+                    if (k === currentCtx.facetKey) {
+                        const color = currentCtx.colors[row[k]];
+                        tbody += `<td><span class="inline-block w-3 h-3 rounded-full mr-2" style="background-color: ${color}"></span>${row[k]}</td>`;
+                    } else {
+                        tbody += `<td>${row[k]}</td>`;
+                    }
+                });
+                tbody += `</tr>`;
+            });
+            tbody += `</tbody>`;
+            table.innerHTML = thead + tbody;
+        }
+
+        function renderAesthetic() {
+            dataTableContainer.classList.remove('opacity-100');
+            dataTableContainer.classList.add('opacity-0', 'pointer-events-none');
+            clearSVG();
+            const innerW = cfg.w - cfg.pad.left - cfg.pad.right;
+            const innerH = cfg.h - cfg.pad.top - cfg.pad.bottom;
+            
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('transform', `translate(${cfg.pad.left}, ${cfg.pad.top})`);
+            
+            g.appendChild(createLine(0, innerH, innerW, innerH, 'axis-line'));
+            g.appendChild(createLine(0, 0, 0, innerH, 'axis-line'));
+            g.appendChild(createText(innerW / 2, innerH + 40, `x = ${currentCtx.aes.x}`, 'axis-label text-indigo-600 font-bold'));
+            
+            const yLabel = createText(-innerH / 2, -40, `y = ${currentCtx.aes.y}`, 'axis-label text-indigo-600 font-bold');
+            yLabel.setAttribute('transform', 'rotate(-90)');
+            g.appendChild(yLabel);
+
+            const legend = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            legend.setAttribute('transform', `translate(${innerW - 120}, 20)`);
+            legend.appendChild(createText(0, 0, `Color = ${currentCtx.aes.color}`, 'axis-label text-indigo-600 font-bold', 'start'));
+            if(currentCtx.aes.size) {
+                 legend.appendChild(createText(0, 25, `Size = ${currentCtx.aes.size}`, 'axis-label text-indigo-600 font-bold', 'start'));
+            }
+            g.appendChild(legend);
+            svg.appendChild(g);
+        }
+
+        function drawGeoms(g, dataToPlot, isScaled, panelW, innerH, isFaceted = false) {
+            if (currentCtx.id === 'students') {
+                const students = { A: dataToPlot.filter(d=>d.student==='A'), B: dataToPlot.filter(d=>d.student==='B') };
+                Object.values(students).forEach(stData => {
+                    if(stData.length < 2) return;
+                    const color = isScaled ? currentCtx.colors[stData[0].group] : currentCtx.colors.default;
+                    const d = `M ${getX(stData[0].week, panelW)} ${getY(stData[0].score, innerH)} L ${getX(stData[1].week, panelW)} ${getY(stData[1].score, innerH)}`;
+                    const path = createPath(d, color, 'chart-element');
+                    if(!isScaled) {
+                        path.setAttribute('stroke-dasharray', '1000'); path.setAttribute('stroke-dashoffset', '1000');
+                        setTimeout(() => { path.style.transition = 'stroke-dashoffset 1s ease'; path.setAttribute('stroke-dashoffset', '0'); }, 100);
+                    }
+                    g.appendChild(path);
+                });
+                dataToPlot.forEach((d, i) => {
+                    const color = isScaled ? currentCtx.colors[d.group] : currentCtx.colors.default;
+                    const circle = createCircle(getX(d.week, panelW), getY(d.score, innerH), 8, color, 'chart-element');
+                    if(!isScaled) {
+                        circle.setAttribute('opacity', '0');
+                        setTimeout(() => { circle.style.transition='opacity 0.5s'; circle.setAttribute('opacity','1'); }, i*200);
+                    }
+                    g.appendChild(circle);
+                    if (isScaled) g.appendChild(createText(getX(d.week, panelW), getY(d.score, innerH)-15, d.score, 'text-xs fill-gray-500 font-medium'));
+                });
+            }
+            else if (currentCtx.id === 'sales') {
+                dataToPlot.forEach((d, i) => {
+                    const color = isScaled ? currentCtx.colors[d.type] : currentCtx.colors.default;
+                    let offset = (!isFaceted) ? (d.type === 'Retail' ? -22 : 22) : 0; // offset if grouped
+                    
+                    const w = 40;
+                    const x = getX(d.quarter, panelW) + offset - (w/2);
+                    const y = getY(d.revenue, innerH);
+                    const h = innerH - y;
+                    
+                    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    rect.setAttribute('x', x); rect.setAttribute('y', isScaled ? y : innerH);
+                    rect.setAttribute('width', w); rect.setAttribute('height', isScaled ? h : 0);
+                    rect.setAttribute('fill', color); rect.setAttribute('class', 'chart-element');
+                    
+                    if(!isScaled) {
+                        setTimeout(() => { rect.style.transition = 'all 0.5s ease-out'; rect.setAttribute('y', y); rect.setAttribute('height', h); }, i*150);
+                    }
+                    g.appendChild(rect);
+                    if(isScaled) g.appendChild(createText(x + w/2, y-10, d.revenue, 'text-xs fill-gray-500 font-medium'));
+                });
+            }
+            else if (currentCtx.id === 'health') {
+                dataToPlot.forEach((d, i) => {
+                    const color = isScaled ? currentCtx.colors[d.risk] : currentCtx.colors.default;
+                    const r = isScaled ? (d.bmi - 12) * 1.5 : 12; // Radius proportional to BMI
+                    const circle = createCircle(getX(d.age, panelW), getY(d.bp, innerH), r, color, 'chart-element');
+                    
+                    if(!isScaled) {
+                        circle.setAttribute('opacity', '0');
+                        setTimeout(() => { circle.style.transition='opacity 0.5s'; circle.setAttribute('opacity','1'); }, i*200);
+                    } else {
+                        circle.setAttribute('opacity', '0.7'); 
+                    }
+                    g.appendChild(circle);
+                    if(isScaled) g.appendChild(createText(getX(d.age, panelW), getY(d.bp, innerH) - r - 5, `P${i+1}`, 'text-xs fill-gray-500 font-medium'));
+                });
+            }
+        }
+
+        function drawAxes(g, panelW, innerH, withGrid = false) {
+            g.appendChild(createLine(0, innerH, panelW, innerH, 'axis-line'));
+            g.appendChild(createLine(0, 0, 0, innerH, 'axis-line'));
+            
+            const yStep = (currentCtx.scales.yMax - currentCtx.scales.yMin) / 4;
+            for(let i=currentCtx.scales.yMin; i<=currentCtx.scales.yMax; i+=yStep) {
+                const yPos = getY(i, innerH);
+                g.appendChild(createLine(-5, yPos, 0, yPos, 'axis-line'));
+                g.appendChild(createText(-15, yPos + 4, i, 'axis-label', 'end'));
+                if (withGrid && i > currentCtx.scales.yMin) g.appendChild(createLine(0, yPos, panelW, yPos, 'grid-line'));
+            }
+            
+            if (currentCtx.scales.xType === 'categorical') {
+                currentCtx.scales.xVals.forEach((val, i) => {
+                    const xPos = getX(val, panelW);
+                    g.appendChild(createLine(xPos, innerH, xPos, innerH + 5, 'axis-line'));
+                    g.appendChild(createText(xPos, innerH + 20, currentCtx.scales.xLabels[i], 'axis-label'));
+                });
+            } else {
+                const xStep = (currentCtx.scales.xMax - currentCtx.scales.xMin) / 5;
+                for(let i=currentCtx.scales.xMin; i<=currentCtx.scales.xMax; i+=xStep) {
+                    const xPos = getX(i, panelW);
+                    g.appendChild(createLine(xPos, innerH, xPos, innerH + 5, 'axis-line'));
+                    g.appendChild(createText(xPos, innerH + 20, i, 'axis-label'));
+                }
+            }
+        }
+
+        function renderGeom() {
+            renderAesthetic(); 
+            const g = svg.querySelector('g');
+            const innerW = cfg.w - cfg.pad.left - cfg.pad.right;
+            const innerH = cfg.h - cfg.pad.top - cfg.pad.bottom;
+            
+            const labels = g.querySelectorAll('.axis-label');
+            if(labels[0]) labels[0].textContent = currentCtx.aes.x;
+            if(labels[1]) labels[1].textContent = currentCtx.aes.y;
+
+            drawGeoms(g, currentCtx.rawData, false, innerW, innerH);
+        }
+
+        function renderScale() {
+            clearSVG();
+            dataTableContainer.classList.remove('opacity-100');
+            dataTableContainer.classList.add('opacity-0', 'pointer-events-none');
+            const innerW = cfg.w - cfg.pad.left - cfg.pad.right;
+            const innerH = cfg.h - cfg.pad.top - cfg.pad.bottom;
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('transform', `translate(${cfg.pad.left}, ${cfg.pad.top})`);
+            
+            drawAxes(g, innerW, innerH, true);
+            drawGeoms(g, currentCtx.rawData, true, innerW, innerH);
+            
+            g.appendChild(createText(innerW / 2, innerH + 45, currentCtx.aes.x, 'axis-label font-bold'));
+            const yLabel = createText(-innerH / 2, -40, currentCtx.aes.y, 'axis-label font-bold');
+            yLabel.setAttribute('transform', 'rotate(-90)');
+            g.appendChild(yLabel);
+            
+            const legend = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            legend.setAttribute('transform', `translate(${innerW - 100}, 10)`);
+            let yOffset = 0;
+            currentCtx.facetValues.forEach(val => {
+                legend.appendChild(createCircle(0, yOffset, 6, currentCtx.colors[val], ''));
+                legend.appendChild(createText(15, yOffset + 4, val, 'axis-label', 'start'));
+                yOffset += 25;
+            });
+            g.appendChild(legend);
+            svg.appendChild(g);
+        }
+
+        function renderFacet() {
+            clearSVG();
+            dataTableContainer.classList.remove('opacity-100');
+            dataTableContainer.classList.add('opacity-0', 'pointer-events-none');
+            const innerW = cfg.w - cfg.pad.left - cfg.pad.right;
+            const innerH = cfg.h - cfg.pad.top - cfg.pad.bottom;
+            const panelW = (innerW - 40) / 2;
+            
+            const gMain = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            gMain.setAttribute('transform', `translate(${cfg.pad.left}, ${cfg.pad.top})`);
+            
+            currentCtx.facetValues.forEach((group, idx) => {
+                const offsetX = idx * (panelW + 40);
+                const gPanel = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                gPanel.setAttribute('transform', `translate(${offsetX}, 0)`);
+                
+                gPanel.appendChild(createText(panelW/2, -10, group.charAt(0).toUpperCase() + group.slice(1), 'axis-label font-semibold'));
+                drawAxes(gPanel, panelW, innerH, true);
+                
+                if(idx === 0) {
+                    const yLabel = createText(-innerH / 2, -40, currentCtx.aes.y, 'axis-label font-bold');
+                    yLabel.setAttribute('transform', 'rotate(-90)');
+                    gPanel.appendChild(yLabel);
+                }
+                gPanel.appendChild(createText(panelW / 2, innerH + 45, currentCtx.aes.x, 'axis-label font-bold'));
+
+                const groupData = currentCtx.rawData.filter(d => d[currentCtx.facetKey] === group);
+                drawGeoms(gPanel, groupData, true, panelW, innerH, true);
+                
+                gMain.appendChild(gPanel);
+            });
+            svg.appendChild(gMain);
+        }
+
+        function renderTheme() {
+            renderFacet();
+            svg.className = 'w-full h-full theme-clean';
+            const gMain = svg.querySelector('g');
+            const innerW = cfg.w - cfg.pad.left - cfg.pad.right;
+            
+            const title = createText(innerW / 2, -25, currentCtx.chartTitle, 'chart-title');
+            gMain.appendChild(title);
+            
+            const panelTitles = gMain.querySelectorAll('text');
+            panelTitles.forEach(t => {
+                if(currentCtx.facetValues.map(v => v.charAt(0).toUpperCase() + v.slice(1)).includes(t.textContent)) {
+                    t.setAttribute('y', -10);
+                    t.setAttribute('class', 'text-sm font-semibold fill-gray-500 uppercase tracking-wider');
+                }
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
